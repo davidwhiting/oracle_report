@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Oracle Architecture Assignment</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  
+  <style>
+    body { margin: 2rem auto; max-width: 900px; padding: 0 1rem; line-height: 1.5; }
+    pre { overflow-x: auto; padding: 0.75rem; border: 1px solid #ddd; border-radius: 6px; }
+    table { border-collapse: collapse; }
+    th, td { border: 1px solid #ddd; padding: 0.4rem 0.6rem; vertical-align: top; }
+  </style>
+
+  <!-- Mermaid (CDN). Requires internet access when you open the HTML. -->
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs";
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: "default"
+    });
+  </script>
+</head>
+<body>
+<h1 id="agentic-invoice-audit-architecture">Agentic Invoice Audit
+Architecture</h1>
+<p>Assignment by David Whiting (email: david.g.whiting@gmail.com)</p>
+<h2 id="executive-summary">1. Executive Summary</h2>
+<p>This proposal presents an architectural blueprint for agent-first
+invoice auditing under enterprise constraints. The design introduces AI
+agents as first-pass auditors that reason directly over existing systems
+of record (Oracle Database 19c and SAN-hosted documents), producing
+evidence-based findings that can be integrated into current
+workflows.</p>
+<p>The architecture prioritizes governed services, deterministic
+validation, and reproducible outcomes. Where economic or technical
+constraints prevent an idealized implementation, those limitations are
+explicitly stated and deferred with clear closure conditions.</p>
+<h2 id="architectural-challenge">2. Architectural Challenge</h2>
+<p>The challenge is how to implement invoice auditing using an agentic
+approach under enterprise constraints. In the target environment,
+invoice audits must be performed under the following non-negotiable
+conditions:</p>
+<ul>
+<li>Systems of record (Oracle Database 19c and SAN-hosted documents)
+must remain authoritative and in place</li>
+<li>Data cannot be centralized, duplicated, or moved to external
+analytical platforms</li>
+<li>Audit outcomes must be defensible, reproducible, and
+evidence-backed</li>
+</ul>
+<p>The remainder of this document focuses on the architecture required
+to meet these constraints, rather than on business justification or
+process redesign.</p>
+<h2 id="design-constraints-and-assumptions">3. Design Constraints and
+Assumptions</h2>
+<h3 id="scope">3.1. Scope</h3>
+<p>This document defines a practical reference architecture for using AI
+agents to perform invoice audits when data must remain on-prem and
+existing enterprise systems are authoritative. The focus is on how
+agents reason, what tools they are allowed to use, and how results are
+validated and written back into existing systems.</p>
+<h4 id="a.-items-in-scope">A. Items In Scope</h4>
+<ul>
+<li><strong>1. Agent-driven audit workflows</strong>
+<ul>
+<li>AI agents execute invoice audits as explicit, step-by-step
+workflows</li>
+<li>Agentic workflows are implemented as deterministic, stateful graphs.
+Control flow, tool availability, and state transitions are
+predefined.</li>
+<li>In this use case, LLMs are used for bounded reasoning within these
+predefined steps, never to autonomously select actions or execution
+paths.</li>
+<li>Human review is treated as a first-class step that agents can invoke
+when low confidence or regulatory rules require it</li>
+</ul></li>
+<li><strong>2. MCP tools design</strong>
+<ul>
+<li>Agents do not access data or systems directly</li>
+<li>All reads and writes occur through narrowly scoped MCP tools</li>
+<li>Each MCP tool exposes a single capability, e.g.,
+<ul>
+<li>Defining audit scope (relevant invoices, contracts, and
+documents)</li>
+<li>Retrieving evidence from records and documents</li>
+<li>Applying deterministic audit and compliance rules</li>
+<li>Writing approved results back to systems of record, where
+applicable</li>
+</ul></li>
+<li>MCP tools implement authorization, validation, and audit
+logging</li>
+</ul></li>
+<li><strong>3. Interaction with existing systems of record</strong>
+<ul>
+<li>Oracle Database 19c remains the authoritative source for structured
+data and audit trails</li>
+<li>SAN-hosted documents remain the authoritative source for
+unstructured evidence</li>
+<li>Any integrations with existing workflow tools (e.g., SAP, Jira)
+occurs through MCP services</li>
+</ul></li>
+<li><strong>4. Search and discovery</strong>
+<ul>
+<li>After scope is defined, agents use MCP search tools to locate
+relevant documents and clauses</li>
+<li>Search may use opensearch (keyword) or embedding-based techniques to
+speed discovery</li>
+<li>All extracted text and indexes are non-authoritative and exist only
+to support access to source documents</li>
+</ul></li>
+<li><strong>5. Security and governance</strong>
+<ul>
+<li>Clear trust boundaries separate agents, MCP tools, and data
+sources</li>
+<li>MCP tools enforce least-privilege access and validation</li>
+<li>All agent actions are traceable to specific tool calls and source
+evidence</li>
+<li>(Detailed IAM and network configuration is deferred to OCI security
+specialists)</li>
+</ul></li>
+<li><strong>6. Observability and traceability</strong>
+<ul>
+<li>Each audit produces a complete execution trace, including agent
+decisions, MCP calls, evidence, and outcomes</li>
+<li>Metrics capture latency, escalation rates, and cost per audit</li>
+<li>Observability supports both operations and audit replay</li>
+</ul></li>
+</ul>
+<h4 id="b.-items-to-be-defined-at-implementation">B. Items to be Defined
+at Implementation</h4>
+<p>This document does not attempt to address</p>
+<ul>
+<li>Capacity sizing or final SLAs</li>
+<li>IAM and security policy details</li>
+<li>Day-to-day operational runbooks</li>
+<li>Testing and validation mechanics</li>
+<li>Backup and disaster recovery design</li>
+</ul>
+<h3 id="assumptions-and-constraints">3.2. Assumptions and
+Constraints</h3>
+<p>Unless stated otherwise, this architecture assumes that systems of
+record remain authoritative, derived artifacts are non-authoritative and
+governed, hybrid inference is used where required, and all performance
+and security details are finalized during POC and detailed design.</p>
+<h3 id="architectural-principles">3.3. Architectural Principles</h3>
+<p>This architecture is guided by the following principles:</p>
+<ol type="1">
+<li><p><strong>Agents are deterministic orchestrators</strong>:<br />
+Control flow is explicit, LLM reasoning is bounded within predefined
+steps</p></li>
+<li><p><strong>Access through MCPs</strong><br />
+Agents interact with enterprise systems exclusively through governed MCP
+tools</p></li>
+<li><p><strong>Search is not open-ended</strong><br />
+Deterministic scoping occurs before any search or retrieval.</p></li>
+<li><p><strong>Derived artifacts are non-authoritative</strong><br />
+Extracted text, indexes, and embeddings support access but never replace
+systems of record</p></li>
+<li><p><strong>Reproducibility required</strong><br />
+All audit outcomes are traceable to rules, evidence, and versioned
+execution paths</p></li>
+</ol>
+<h2 id="high-level-architecture">4. High-Level Architecture</h2>
+<h3 id="core-components">4.1. Core Components</h3>
+<p>The architecture is composed of the following core elements:</p>
+<ul>
+<li><strong>Agent Runtime</strong> (e.g., LangGraph or an OCI
+equivalent) responsible for executing audit workflows as explicit state
+graphs and coordinating tool usage</li>
+<li><strong>MCP services</strong> that expose narrowly-scoped business
+functions behind governed interfaces</li>
+<li><strong>On-premises search support</strong> (lexical and vector)
+used for evidence discovery</li>
+<li><strong>Hybrid inference</strong> separating local preprocessing
+from cloud-based planning and reasoning</li>
+<li><strong>Governed write back</strong> for saving results into
+existing systems and workflows (where required)</li>
+</ul>
+<pre class="mermaid">
+flowchart LR
+    A[Agent Runtime] -->|Plans & Tool Calls| B[MCP Capability Layer]
+
+    B --> C[Oracle CMS Capability Service]
+    B --> D[Document Evidence Service]
+    B --> E[Audit Rules & Validation Service]
+    B --> F[Search & Retrieval Service]
+    B --> G[Case Management / Write-back Service]
+
+    C --> H[Oracle Database 19c]
+    D --> I[SAN Document Store]
+
+    F --> J[Lexical Index]
+    F --> K[Vector Index]
+
+    A --> L[Cloud-hosted LLM<br/>Planning & Reasoning]
+</pre>
+<h3 id="agent-runtime-and-orchestration">4.2. Agent Runtime and
+Orchestration</h3>
+<p>The Agent Runtime is responsible for executing invoice audits as
+deterministic, stateful workflows. Audit logic is encoded as explicit
+state graphs controlling execution order, tool availability, and
+escalation points.</p>
+<p><strong>A. Required Orchestration Elements:</strong></p>
+<ol type="1">
+<li><p><strong>State Management</strong></p>
+<ul>
+<li>Audit context maintained as versioned state objects</li>
+<li>Checkpointing after each MCP service call</li>
+<li>State includes: current findings, evidence collected, pending
+validations, decision history</li>
+</ul></li>
+<li><p><strong>Workflow Graphs</strong></p>
+<ul>
+<li>Simple Audit Graph: Linear flow for standard invoice validation</li>
+<li>Investigation Graph: Branching logic for anomaly investigation</li>
+<li>Escalation Graph: Human-in-the-loop patterns for exceptions</li>
+</ul></li>
+<li><p><strong>Execution Patterns</strong></p>
+<blockquote>
+<p>Start → Scope Definition → Evidence Gathering → Validation (loop) →
+Finding Synthesis → Write-back → End</p>
+</blockquote></li>
+<li><p><strong>Resource Governance</strong> (examples, exact values TBD
+)</p>
+<ul>
+<li>Maximum concurrent MCP calls: 10 per workflow</li>
+<li>Token budget: 50K tokens per audit</li>
+<li>Memory limits: 1GB working set per active workflow</li>
+<li>Timeout boundaries: 30s for single MCP calls, 5 minutes for complete
+audit</li>
+</ul></li>
+<li><p><strong>Failure and Termination Handling</strong></p>
+<ul>
+<li>Explicit handling of MCP tool failures and timeouts</li>
+<li>Safe workflow termination with partial results when required</li>
+<li>Clear distinction between retryable errors and escalation</li>
+</ul></li>
+</ol>
+<p><strong>B. Optional Orchestration Elements
+(Illustrative):</strong></p>
+<p>Depending on operational requirements, additional orchestration
+elements could be introduced, such as:</p>
+<ul>
+<li>Document classification and routing</li>
+<li>Confidence scoring and extraction quality checks</li>
+<li>Policy-driven escalation thresholds</li>
+<li>Post-audit summarization and annotation</li>
+</ul>
+<h2 id="retrieval-architecture">5. Retrieval Architecture</h2>
+<h3 id="retrieval-pipeline">5.1. Retrieval Pipeline</h3>
+<p>The retrieval pipeline first narrows the search space using
+structured data before touching unstructured documents.</p>
+<h4 id="step-1-deterministic-scoping">Step 1: Deterministic Scoping</h4>
+<ul>
+<li>Query Oracle 19c for transaction boundaries (invoice IDs, vendor
+codes, date ranges)</li>
+<li>Extract document references from structured metadata</li>
+<li>Apply business rules to identify candidate document collections
+(e.g., contract versions, amendments, delivery receipts)</li>
+<li>Result: Bounded search space with explicit document IDs and table
+partitions</li>
+</ul>
+<h4 id="step-2-intelligent-retrieval-via-searchagent">Step 2:
+Intelligent Retrieval via SearchAgent</h4>
+<ul>
+<li>The SearchAgent selects and orchestrates appropriate MCP tools to
+gather evidence</li>
+<li>Audit validation and decision making are handled elsewhere</li>
+</ul>
+<h3 id="document-processing-paths">Document Processing Paths</h3>
+<h4 id="a.-fast-path-known-document-type"><strong>A. Fast Path (Known
+Document Type)</strong></h4>
+<pre class="mermaid">
+flowchart TD
+    A[Agent] -->|"request<br>classification"| B[Classification MCP]
+    B -->|invoice type| A
+    A -->|extract| C[Structure MCP]
+    C --> D[Structured Data]
+</pre>
+<h4 id="b.-full-processing-unknown-document"><strong>B. Full Processing
+(Unknown Document)</strong></h4>
+<pre class="mermaid">
+flowchart TD
+    A[Agent] --> B[Classification MCP]
+    B --> C{"Determine Type"}
+    C -..-> D[OCR MCP]
+    C -..-> E[Structure MCP]
+    C -..-> F[Enrichment MCP]
+    D -..-> G[Aggregate Given Results*]
+    E -..-> G
+    F -..-> G
+</pre>
+<p>*Depending on document type and quality, not all processing steps may
+be required.</p>
+<h3 id="retrieval-method-selection">5.2. Retrieval Method Selection</h3>
+<p>Retrieval opts for the simplest mechanism that is sufficient for the
+task, escalating only as needed.</p>
+<ol type="1">
+<li><strong>Keyword Search First</strong> (OpenSearch / OCI Search
+Service)
+<ul>
+<li>Used for the majority of audit queries</li>
+<li>Supports precise boolean logic and filtering</li>
+<li>Provides highlighting and direct evidence references</li>
+</ul></li>
+<li><strong>Semantic Search as Needed</strong>
+<ul>
+<li>Called when keyword search confidence falls below a defined
+threshold</li>
+<li>Finds additional candidates for downstream validation</li>
+</ul></li>
+<li><strong>Combined Scoring</strong>
+<ul>
+<li><p>For example:</p>
+<pre><code>final_score = α * opensearch_score + β * vector_score + γ * business_rule_boost</code></pre></li>
+</ul></li>
+</ol>
+<h2 id="document-processing-architecture">6. Document Processing
+Architecture</h2>
+<p>Document processing is coordinated by a DocumentProcessingAgent that
+routes documents and calls the appropriate MCP services based on
+document type and quality.</p>
+<h3 id="flowchart">Flowchart</h3>
+<pre class="mermaid">
+flowchart TD
+    SAN["**SAN Storage**<br/>raw PDFs"] --> DPA[DocumentProcessingAgent]
+    DPA --> CMCP["**Classification MCP**<br/>(determines doc type)"]
+    
+    CMCP --> INV[Invoice Path]
+    CMCP --> CON[Contract Path]
+    CMCP --> REC[Receipt Path]
+    
+    INV --> PMO["**Parallel MCP Orchestration**<br/>OCR MCP if scanned<br/>Structure Extraction MCP<br/>Enrichment MCP"]
+    CON --> PMO
+    REC --> PMO
+    
+    PMO --> QA[Extraction Quality Check]
+    
+    QA -->|Pass| OS[OpenSearch<br/>Update]
+    QA -->|Fail| EA[EscalationAgent]
+    
+    EA --> CS[Derived Artifacts Cache]
+    OS --> CS
+</pre>
+<p><strong>Core MCP services include:</strong></p>
+<ul>
+<li>Document classification and routing</li>
+<li>OCR for scanned documents</li>
+<li>Structure extraction for tables and forms</li>
+<li>Business context enrichment</li>
+</ul>
+<h2 id="data-flow-architecture">7. Data Flow Architecture</h2>
+<p>This diagram shows a typical audit execution flow, from initiation
+through evidence gathering, validation, and write-back, highlighting how
+agents interact with MCP services and systems of record.</p>
+<pre class="mermaid">
+flowchart TD
+
+%% ─────────────────────────────────────────────────────────────
+%% AUDIT DATA FLOW (top-to-bottom, subgraph-to-subgraph links)
+%% ─────────────────────────────────────────────────────────────
+
+subgraph INIT["INITIATION LAYER"]
+  SBJ["Scheduled<br/>Batch Job"]
+  EVT["Event<br/>Trigger"]
+  ODA["On-Demand<br/>API Call"]
+  INIT_BUS(( ))
+  SBJ --> INIT_BUS
+  EVT --> INIT_BUS
+  ODA --> INIT_BUS
+end
+
+subgraph RT["AGENT RUNTIME (LangGraph)"]
+  AR["Agent Runtime"]
+  ST["Audit State:<br/>{invoice_id, vendor, context, findings}"]
+  RT_BUS(( ))
+  AR --> ST
+  ST --> RT_BUS
+end
+
+subgraph CAP["CAPABILITY LAYER"]
+  subgraph MCP["MCP SERVICES"]
+    subgraph SCOPE["Scope MCP"]
+      DN["Doc Narrowing"]
+    end
+
+    subgraph SEARCH["Search MCP"]
+      SA["SearchAgent"]
+    end
+
+    subgraph VALID["Validation MCP"]
+      BR["Business Rules"]
+    end
+
+    RD["Route Decision"]
+    DN --> RD
+    SA --> RD
+    BR --> RD
+  end
+  CAP_BUS(( ))
+  RD --> CAP_BUS
+end
+
+subgraph DATA["DATA LAYER"]
+  O19["Oracle 19c"]
+  OS["OpenSearch"]
+  VS["Vector Store"]
+  DATA_BUS(( ))
+  DATA_BUS --> O19
+  DATA_BUS --> OS
+  DATA_BUS --> VS
+end
+
+subgraph WB["WRITE-BACK FLOW"]
+  subgraph WBMCP["Write-Back MCP Service"]
+    AT["Audit Trail DB<br/>(Oracle)"]
+    WF["Workflow Tool"]
+    NS["Notification<br/>Service"]
+  end
+  WB_BUS(( ))
+  WB_BUS --> AT
+  WB_BUS --> WF
+  WB_BUS --> NS
+end
+
+%% ─────────────────────────────────────────
+%% Subgraph-to-subgraph links (keep arrows simple)
+%% ─────────────────────────────────────────
+
+INIT_BUS --> RT
+RT_BUS --> CAP
+CAP_BUS --> DATA_BUS
+RT_BUS -. "Write-back" .-> WB_BUS
+</pre>
+<hr />
+<h2 id="human-in-the-loop-integration">8. Human-in-the-Loop
+Integration</h2>
+<p>The system implements human oversight through an EscalationAgent,
+treating human review as a governed capability invoked only for
+low-confidence or high-risk findings.</p>
+<pre class="mermaid">
+flowchart TD
+    AF["Audit Finding"] --> C{"Confidence<br/>below threshold?"}
+
+    C -- "No" --> CONT["Continue"]
+
+    C -- "Yes" --> EA["EscalationAgent"]
+
+    EA --> HPR["Human Policy<br/>Specialist Review"]
+    EA --> MCP["Policy / Rules<br/>MCP"]
+    EA --> PA["Parallel Agent"]
+    EA --> PS["Parallel Search"]
+
+
+    HPR --> DEC["Decision"]
+    MCP --> DEC
+    PA --> DEC
+    PS --> DEC
+
+    DEC --> CONT
+    EA --> AB["Abort"]
+</pre>
+<p><strong>Escalation Triggers:</strong> (illustrative)</p>
+<ul>
+<li>Confidence below threshold or material financial variance</li>
+<li>Compliance items requiring formal attestation (e.g., SOX)</li>
+<li>First-time audits for new vendors</li>
+<li>Agent-initiated escalation when iteration limits are reached</li>
+</ul>
+<p><strong>Integration Patterns:</strong></p>
+<ol type="1">
+<li><strong>Synchronous escalation</strong>: blocking for critical
+validations</li>
+<li><strong>Asynchronous escalation</strong>: non-blocking for batch
+processing</li>
+<li><strong>Parallel escalation</strong>: hedging with multiple
+resolution paths</li>
+</ol>
+<hr />
+<h2 id="example-end-to-end-workflow">9. Example End-to-End Workflow</h2>
+<blockquote>
+<p>Consider a real scenario: <strong>Auditing a $47,832 invoice from
+ACME Corp for Q4 deliveries</strong>.</p>
+</blockquote>
+<p><strong>START: Event Trigger</strong><br />
+New invoice posted to Oracle 19c</p>
+<p>↓</p>
+<table>
+<thead>
+<tr>
+<th><strong>Step 1: Initialization (Agent Runtime)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>- Load invoice <strong>INV-2024-8934</strong></td>
+</tr>
+<tr>
+<td>- Amount: <strong>$47,832</strong></td>
+</tr>
+<tr>
+<td>- Initialize audit state with vendor context</td>
+</tr>
+<tr>
+<td><em>T ≈ 50 ms (illustrative)</em></td>
+</tr>
+</tbody>
+</table>
+<p>↓</p>
+<table>
+<thead>
+<tr>
+<th><strong>Step 2: Scope Determination (Scope MCP)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>- Contract: <strong>C-2024-ACME-078</strong></td>
+</tr>
+<tr>
+<td>- Date range: <strong>Oct 1 – Dec 31, 2024</strong></td>
+</tr>
+<tr>
+<td>- Related POs: <strong>PO-4521, PO-4578, PO-4599</strong></td>
+</tr>
+<tr>
+<td>- Document set: <strong>47 delivery receipts, 3
+amendments</strong></td>
+</tr>
+<tr>
+<td><em>T ≈ 100 ms (illustrative)</em></td>
+</tr>
+</tbody>
+</table>
+<p>↓</p>
+<table>
+<thead>
+<tr>
+<th><strong>Step 3: Evidence Gathering (SearchAgent)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Keyword Search</strong></td>
+</tr>
+<tr>
+<td>- 31 high-confidence matches</td>
+</tr>
+<tr>
+<td><strong>Confidence Check</strong></td>
+</tr>
+<tr>
+<td>- Score: <strong>0.72</strong> (below threshold)</td>
+</tr>
+<tr>
+<td><strong>Semantic Enhancement</strong></td>
+</tr>
+<tr>
+<td>- 5 additional matches</td>
+</tr>
+<tr>
+<td><em>T ≈ 450 ms (illustrative)</em></td>
+</tr>
+</tbody>
+</table>
+<p>↓</p>
+<table>
+<thead>
+<tr>
+<th><strong>Step 4: Validation (Validation MCP)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Finding 1:</strong> Payment terms mismatch</td>
+</tr>
+<tr>
+<td>- Contract: Net-30</td>
+</tr>
+<tr>
+<td>- Invoice: Net-45</td>
+</tr>
+<tr>
+<td><strong>Finding 2:</strong> Quantity variance</td>
+</tr>
+<tr>
+<td>- Ordered: 1,000</td>
+</tr>
+<tr>
+<td>- Delivered: 940</td>
+</tr>
+<tr>
+<td>- Invoiced: 1,000</td>
+</tr>
+<tr>
+<td><em>T ≈ 200 ms (illustrative)</em></td>
+</tr>
+</tbody>
+</table>
+<p>↓</p>
+<table>
+<thead>
+<tr>
+<th><strong>Step 5: Escalation (Human Review)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Decision:</strong> APPROVE with adjustments</td>
+</tr>
+<tr>
+<td>- Invoice adjustment: <strong>–$3,200</strong></td>
+</tr>
+<tr>
+<td>- Accept Net-45 (one-time exception)</td>
+</tr>
+<tr>
+<td><em>T ≈ 3 minutes (illustrative)</em></td>
+</tr>
+</tbody>
+</table>
+<p>↓</p>
+<table>
+<thead>
+<tr>
+<th><strong>Step 6: Write-Back (Write-Back MCP)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>- Audit record → Oracle audit_trail</td>
+</tr>
+<tr>
+<td>- Adjustment → payment system (e.g., SAP)</td>
+</tr>
+<tr>
+<td>- Notification → AP team</td>
+</tr>
+<tr>
+<td><em>T ≈ 150 ms (illustrative)</em></td>
+</tr>
+</tbody>
+</table>
+<p>↓</p>
+<p><strong>END — Total elapsed time ≈ 3 minutes 45 seconds</strong></p>
+<h2 id="security-architecture">10. Security Architecture</h2>
+<h3 id="security-design-philosophy">10.1. Security Design
+Philosophy</h3>
+<p>The agent-first invoice auditing system applies defense-in-depth. It
+clearly separates architectural responsibility from detailed security
+implementation owned by OCI security teams.</p>
+<h4 id="security-architecture-layers">Security Architecture Layers</h4>
+<p>The following layers summarize responsibility boundaries without
+prescribing implementation details.</p>
+<ol type="1">
+<li><strong>Application Layer</strong>
+<ul>
+<li>Agent authorization boundaries<br />
+</li>
+<li>MCP service authentication<br />
+</li>
+<li>Audit trail integrity<br />
+<em>(Owner: AI Architecture Team)</em></li>
+</ul></li>
+<li><strong>Data Layer</strong>
+<ul>
+<li>Encryption at rest (Oracle TDE)<br />
+</li>
+<li>Data classification and handling<br />
+</li>
+<li>PII detection and masking<br />
+<em>(Owner: Data Security Team, in collaboration with AI)</em></li>
+</ul></li>
+<li><strong>Network Layer</strong>
+<ul>
+<li>Private endpoints<br />
+</li>
+<li>Service mesh security<br />
+</li>
+<li>Egress controls for cloud-based LLM access<br />
+<em>(Owner: Network Security Team)</em></li>
+</ul></li>
+</ol>
+<h3 id="ai-specific-security-considerations">10.2. AI-Specific Security
+Considerations</h3>
+<ul>
+<li><p><strong>Prompt injection controls:</strong> Inputs are
+structurally validated and classified, and agent execution is
+constrained by predefined templates and workflow state.</p></li>
+<li><p><strong>Data minimization for cloud inference:</strong> Sensitive
+fields are removed or abstracted prior to cloud LLM calls, with
+re-hydration performed only within trusted boundaries.</p></li>
+<li><p><strong>Agent authorization boundaries:</strong> Agents operate
+under least-privilege access and may invoke only explicitly permitted
+MCP capabilities.</p></li>
+</ul>
+<h3 id="collaboration-with-security-teams">10.3 Collaboration with
+Security Teams</h3>
+<p>IAM, identity federation, and fine-grained authorization are designed
+in collaboration with OCI security and IAM specialists. This proposal
+identifies architectural touchpoints and responsibility boundaries,
+without attempting to define detailed security configurations.</p>
+<h2 id="performance-and-observability">11. Performance and
+Observability</h2>
+<h3 id="performance-considerations">Performance Considerations</h3>
+<p>The architecture supports tiered performance expectations based on
+audit complexity, with most standard audits completing quickly and a
+smaller fraction requiring extended investigation or human review.
+End-to-end latency is driven primarily by escalation and review
+workflows rather than by agent execution.</p>
+<h3 id="observability-and-traceability">Observability and
+Traceability</h3>
+<p>The architecture enables end-to-end traceability of audit execution,
+including: - Agent decision traces and workflow state transitions - MCP
+service latency and error metrics - Cost attribution per audit (e.g.,
+tokens, compute, and storage access)</p>
+<h2 id="appendix-on-premises-llm-hosting-constraint">Appendix:
+On-Premises LLM Hosting Constraint</h2>
+<p>Due primarily to cost considerations and customer adoption realities,
+fully on-premises hosting of high-quality generative LLMs is not a
+practical option for such workloads. As a result, this architecture
+adopts a hybrid inference approach: preprocessing and embeddings remain
+on-premises, while planning and reasoning use cloud-hosted models with
+strict input minimization and governance controls. If on-premises models
+reach comparable quality and reliability at materially lower total cost
+of ownership, this assumption can be revisited.</p>
+</body>
+</html>

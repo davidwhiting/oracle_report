@@ -265,6 +265,7 @@ flowchart TD
 ```
 
 **Core MCP services include:**
+
 - Document classification and routing
 - OCR for scanned documents
 - Structure extraction for tables and forms
@@ -405,7 +406,7 @@ flowchart TD
 ### **START — Event Trigger**  
 - New invoice posted to Oracle 19c
 
-⬇️
+↓
 
 | **Step 1: Initialization (Agent Runtime)** |
 |-------------------------------------------|
@@ -414,7 +415,7 @@ flowchart TD
 | - Initialize audit state with vendor context |
 | _T ≈ 50 ms (illustrative)_ |
 
-⬇️
+↓
 
 | **Step 2: Scope Determination (Scope MCP)** |
 |--------------------------------------------|
@@ -424,7 +425,7 @@ flowchart TD
 | - Document set: **47 delivery receipts, 3 amendments** |
 | _T ≈ 100 ms (illustrative)_ |
 
-⬇️
+↓
 
 | **Step 3: Evidence Gathering (SearchAgent)** |
 |---------------------------------------------|
@@ -436,7 +437,7 @@ flowchart TD
 | - 5 additional matches |
 | _T ≈ 450 ms (illustrative)_ |
 
-⬇️
+↓
 
 | **Step 4: Validation (Validation MCP)** |
 |-----------------------------------------|
@@ -449,7 +450,7 @@ flowchart TD
 | - Invoiced: 1,000 |
 | _T ≈ 200 ms (illustrative)_ |
 
-⬇️
+↓
 
 | **Step 5: Escalation (Human Review)** |
 |--------------------------------------|
@@ -458,7 +459,7 @@ flowchart TD
 | - Accept Net-45 (one-time exception) |
 | _T ≈ 3 minutes (illustrative)_ |
 
-⬇️
+↓
 
 
 | **Step 6: Write-Back (Write-Back MCP)** |
@@ -468,14 +469,14 @@ flowchart TD
 | - Notification → AP team |
 | _T ≈ 150 ms (illustrative)_ |
 
-⬇️
+↓
 
 **END — Total elapsed time ≈ 3 minutes 45 seconds**
 
 
 ## 10. Security Architecture
 
-### 10.1 Security Design Philosophy
+### 10.1. Security Design Philosophy
 
 The agent-first invoice auditing system applies defense-in-depth. It clearly separates architectural responsibility from detailed security implementation owned by OCI security teams.
 
